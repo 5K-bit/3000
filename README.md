@@ -26,6 +26,9 @@ pip install -e ".[dev]"
 3000 events
 ```
 
+> **PowerShell:** a bare `3000` is parsed as a number. Run `& 3000 status`, or `python -m three_thousand.cli status`.
+> On Windows, camera indexes use the DirectShow backend (falling back to the default), because Media Foundation can open a webcam but fail to stream.
+
 ### Command behavior
 
 All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index like `0` (default) or a path to a video file, so you can try 3000 without a webcam.

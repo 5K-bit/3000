@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,9 +23,24 @@ def parse_source(value: str | int) -> Source:
     return int(value) if value.isdigit() else value
 
 
+def open_capture(source: Source = 0) -> cv2.VideoCapture:
+    """Open a capture. On Windows, camera indexes try DirectShow first: the default
+    Media Foundation backend can open a webcam yet fail to stream from it."""
+    if sys.platform == "win32" and isinstance(source, int):
+        try:
+            capture = cv2.VideoCapture(source, cv2.CAP_DSHOW)
+        except Exception:
+            capture = None
+        if capture is not None and capture.isOpened():
+            return capture
+        if capture is not None:
+            capture.release()
+    return cv2.VideoCapture(source)
+
+
 def is_camera_available(camera_index: Source = 0) -> bool:
     try:
-        capture = cv2.VideoCapture(camera_index)
+        capture = open_capture(camera_index)
     except Exception:
         return False
 
@@ -42,7 +58,7 @@ def is_camera_available(camera_index: Source = 0) -> bool:
 
 def capture_frame(camera_index: Source = 0) -> np.ndarray | None:
     try:
-        capture = cv2.VideoCapture(camera_index)
+        capture = open_capture(camera_index)
     except Exception:
         return None
 

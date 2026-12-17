@@ -5,10 +5,9 @@ import time
 from dataclasses import asdict
 from typing import Optional
 
-import cv2
 import typer
 
-from three_thousand.core.camera import capture_frame, is_camera_available, parse_source, save_frame
+from three_thousand.core.camera import capture_frame, is_camera_available, open_capture, parse_source, save_frame
 from three_thousand.core.config import AppConfig
 from three_thousand.core.motion import MotionDetector
 from three_thousand.obeos_events import enqueue_event as publish_event, delivery_status, shutdown_delivery, start_delivery
@@ -91,7 +90,7 @@ def watch(
     is_file = isinstance(config.camera_index, str)
     detector = MotionDetector(area_threshold_ratio=motion_threshold)
     try:
-        capture = cv2.VideoCapture(config.camera_index)
+        capture = open_capture(config.camera_index)
     except Exception:
         print_error("OpenCV could not initialize camera capture.")
         raise typer.Exit(code=1)
