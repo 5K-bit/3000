@@ -28,13 +28,6 @@ def motion_video(tmp_path):
     return path
 
 
-@pytest.fixture(autouse=True)
-def isolated_cwd(tmp_path, monkeypatch):
-    work = tmp_path / "work"
-    work.mkdir()
-    monkeypatch.chdir(work)
-
-
 def test_parse_source() -> None:
     assert parse_source("0") == 0
     assert parse_source("clip.avi") == "clip.avi"
