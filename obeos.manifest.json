@@ -5,9 +5,9 @@
   "version": "0.1.0",
   "entrypoint": "3000",
   "interfaces": ["cli", "camera", "sqlite-events"],
-  "capabilities": ["camera-status", "snapshot", "motion-watch", "detection-events"],
+  "capabilities": ["camera-status", "health", "publish-test", "snapshot", "motion-watch", "detection-events"],
   "lifecycle": "operator-managed",
-  "health": {"mode": "command", "command": "3000 status"},
+  "health": {"mode": "command", "command": "3000 health"},
   "dependencies": [],
   "source_repository": "5K-bit/3000"
 }

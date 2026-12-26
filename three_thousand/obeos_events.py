@@ -9,13 +9,20 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 
-def publish_event(event_type: str, payload: dict[str, Any]) -> bool:
-    endpoint = os.getenv("OBEOS_EVENT_URL", "").strip()
+def publish_event(
+    event_type: str,
+    payload: dict[str, Any],
+    *,
+    endpoint: str | None = None,
+    event_id: str | None = None,
+) -> bool:
+    """Send one envelope synchronously. True only if OBEOS answered 2xx."""
+    endpoint = (endpoint if endpoint is not None else os.getenv("OBEOS_EVENT_URL", "")).strip()
     if not endpoint:
         return False
     envelope = {
         "contract_version": "1.0",
-        "event_id": str(uuid.uuid4()),
+        "event_id": event_id or str(uuid.uuid4()),
         "event_type": event_type,
         "source": "project3000",
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -111,3 +118,37 @@ def shutdown_delivery():
         if _delivery is not None:
             _delivery.close()
             _delivery = None
+
+
+def _delivery_db_path():
+    from pathlib import Path
+
+    return Path(
+        os.getenv(
+            "OBEOS_DELIVERY_DB",
+            str(Path.home() / ".project3000" / "event-delivery.sqlite3"),
+        )
+    )
+
+
+def peek_delivery():
+    """Read-only view of the delivery queue for health checks.
+
+    Starts no thread and sends nothing, so it is safe and fast to call at any time.
+    """
+    import sqlite3
+
+    if not os.getenv("OBEOS_EVENT_URL", "").strip():
+        return {"state": "disabled", "pending": 0}
+    path = _delivery_db_path()
+    if not path.exists():
+        return {"state": "idle", "pending": 0, "queue": str(path)}
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=0.5)
+        try:
+            pending = con.execute("SELECT COUNT(*) FROM delivery").fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        return {"state": "offline", "pending": 0, "queue": str(path), "last_error": type(exc).__name__}
+    return {"state": "online", "pending": pending, "queue": str(path)}

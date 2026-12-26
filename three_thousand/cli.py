@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
 from dataclasses import asdict
 from typing import Optional
 
@@ -10,7 +11,14 @@ import typer
 from three_thousand.core.camera import capture_frame, is_camera_available, open_capture, parse_source, save_frame
 from three_thousand.core.config import AppConfig
 from three_thousand.core.motion import MotionDetector
-from three_thousand.obeos_events import enqueue_event as publish_event, delivery_status, shutdown_delivery, start_delivery
+from three_thousand.obeos_events import (
+    enqueue_event as publish_event,
+    delivery_status,
+    peek_delivery,
+    publish_event as publish_event_sync,
+    shutdown_delivery,
+    start_delivery,
+)
 from three_thousand.storage.sqlite_store import SQLiteStore
 from three_thousand.ui.console import console, print_error, print_events, print_motion_alert, print_snapshot_saved, print_status
 
@@ -45,6 +53,55 @@ def status(source: str = SourceOption) -> None:
     console.print({"event_delivery": delivery_status()})
     if not available:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def health(as_json: bool = typer.Option(False, "--json", help="Emit the report as JSON.")) -> None:
+    """Fast health check that never touches the camera (exit 1 if unhealthy).
+
+    Healthy means the local event store works and the OBEOS delivery queue, if
+    configured, can be read. An unreachable OBEOS is not unhealthy: 3000 is local-first.
+    """
+    report: dict = {"store": "ok"}
+    try:
+        config = AppConfig()
+        config.ensure_paths()
+        SQLiteStore(config.database_path).initialize()
+        report["data_dir"] = str(config.data_dir.resolve())
+    except Exception as exc:
+        report["store"] = f"error: {type(exc).__name__}"
+    report["event_delivery"] = peek_delivery()
+    healthy = report["store"] == "ok" and report["event_delivery"]["state"] != "offline"
+    report["healthy"] = healthy
+    if as_json:
+        typer.echo(json.dumps(report))
+    else:
+        console.print(("[green]Healthy.[/green]" if healthy else "[red]Unhealthy.[/red]"))
+        console.print(report)
+    if not healthy:
+        raise typer.Exit(code=1)
+
+
+@app.command("publish-test")
+def publish_test(
+    url: Optional[str] = typer.Option(
+        None, "--url", envvar="OBEOS_EVENT_URL", help="OBEOS Event API publish endpoint."
+    ),
+) -> None:
+    """Send one clearly-synthetic event to OBEOS and report whether it was accepted.
+
+    Needs no camera. Exit 0 only if OBEOS answered with a 2xx status.
+    """
+    if not url or not url.strip():
+        print_error("No endpoint. Set OBEOS_EVENT_URL or pass --url (e.g. http://127.0.0.1:8000/events/v1/publish).")
+        raise typer.Exit(code=1)
+    event_id = str(uuid.uuid4())
+    payload = {"synthetic": True, "camera_id": "synthetic", "note": "3000 publish-test; not a real detection"}
+    if publish_event_sync("project3000.selftest.published", payload, endpoint=url, event_id=event_id):
+        console.print(f"[green]Accepted by OBEOS.[/green] event_id={event_id}")
+        return
+    print_error(f"OBEOS did not accept the event (event_id={event_id}). Is the Event API running at {url}?")
+    raise typer.Exit(code=1)
 
 
 @app.command()
