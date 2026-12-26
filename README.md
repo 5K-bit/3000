@@ -41,6 +41,8 @@ All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index
   - prints a Rich alert in terminal
 
   Options: `--motion-threshold` (area ratio, default 0.02), `--cooldown-seconds` (min gap between events, default 5), `--interval-seconds`, `--max-frames`. A video file source stops at end of file.
+- `3000 health`: fast check that never opens the camera. Healthy = local event store works and the OBEOS delivery queue (if configured) is readable. An unreachable OBEOS is *not* unhealthy (local-first). Exit `1` if unhealthy; `--json` for machines. Use this, not `status`, for supervisors and health probes.
+- `3000 publish-test`: sends one clearly synthetic event (`project3000.selftest.published`, `synthetic: true`) to `OBEOS_EVENT_URL` (or `--url`) and exits `0` only if OBEOS accepted it. No camera needed.
 - `3000 events`: lists recent events; `--limit N`, `--json` for JSON lines.
 
 ### Try it without a camera
