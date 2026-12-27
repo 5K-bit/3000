@@ -7,3 +7,6 @@ def isolated_cwd(tmp_path, monkeypatch):
     work = tmp_path / "work"
     work.mkdir()
     monkeypatch.chdir(work)
+    # Settings in the operator's shell must not change results or send test events to a real OBEOS.
+    for name in ("THREE_THOUSAND_SOURCE", "OBEOS_EVENT_URL", "OBEOS_DELIVERY_DB"):
+        monkeypatch.delenv(name, raising=False)

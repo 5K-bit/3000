@@ -2,6 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\windows-check.ps1
 # Optional: set $env:OBEOS_EVENT_URL first to also test delivery to a running OBEOS Event API, e.g.
 #   $env:OBEOS_EVENT_URL = "http://127.0.0.1:8000/events/v1/publish"
+# Optional: choose the camera (default 0), e.g. $env:THREE_THOUSAND_SOURCE = "auto"
 # Creates .venv if missing, installs, runs pytest, then exercises the real camera.
 $ErrorActionPreference = "Continue"
 $results = [ordered]@{}

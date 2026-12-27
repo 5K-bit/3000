@@ -4,6 +4,7 @@
 
 ### Added
 - `--source` (or `THREE_THOUSAND_SOURCE`) on `status`, `snapshot` and `watch`: a camera index or a video file path. Lets 3000 run and be tested with no camera.
+- `--source auto`: uses the camera (index 0 to 3) with the brightest picture. Opt-in; the default is still camera 0.
 - `3000 health`: fast health check that never opens the camera or starts threads. Exit 1 only if the local store fails or the OBEOS delivery queue is unreadable; an unreachable OBEOS is not unhealthy.
 - `3000 publish-test`: sends one synthetic event (`project3000.selftest.published`) to OBEOS and exits 0 only if accepted.
 - `3000 diagnose`: tries every camera index and (on Windows) every capture backend, and reports opened/frames/size/brightness for each. Use it when the camera is "available" but the picture is black.
