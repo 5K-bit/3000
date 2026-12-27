@@ -40,7 +40,7 @@ All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index
   - writes event to SQLite (`data/events.sqlite3`)
   - prints a Rich alert in terminal
 
-  Options: `--motion-threshold` (area ratio, default 0.02), `--cooldown-seconds` (min gap between events, default 5), `--interval-seconds`, `--max-frames`. A video file source stops at end of file.
+  Options: `--motion-threshold` (area ratio, default 0.02), `--cooldown-seconds` (min gap between events, default 5), `--interval-seconds`, `--max-frames`, `--warmup-frames` (camera frames to discard first, default 5). On exit it prints frames processed, peak motion versus the threshold, and mean brightness, which tells you whether the camera is seeing change at all. A video file source stops at end of file.
 - `3000 health`: fast check that never opens the camera. Healthy = local event store works and the OBEOS delivery queue (if configured) is readable. An unreachable OBEOS is *not* unhealthy (local-first). Exit `1` if unhealthy; `--json` for machines. Use this, not `status`, for supervisors and health probes.
 - `3000 publish-test`: sends one clearly synthetic event (`project3000.selftest.published`, `synthetic: true`) to `OBEOS_EVENT_URL` (or `--url`) and exits `0` only if OBEOS accepted it. No camera needed.
 - `3000 events`: lists recent events; `--limit N`, `--json` for JSON lines.
@@ -51,6 +51,19 @@ All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index
 3000 watch --source clip.mp4 --interval-seconds 0
 3000 events
 ```
+
+## OBEOS integration
+
+3000 is an OBEOS component (`obeos.manifest.json`). With `OBEOS_EVENT_URL` set, motion and snapshot events are also sent to the OBEOS Event API through a durable local queue (default `~/.project3000/event-delivery.sqlite3`, override with `OBEOS_DELIVERY_DB`). Without it, 3000 runs fully standalone. See `docs/obeos-delivery.md`.
+
+```bash
+export OBEOS_EVENT_URL=http://127.0.0.1:8000/events/v1/publish
+3000 health          # no camera needed
+3000 publish-test    # one synthetic event; exit 0 = OBEOS accepted it
+3000 watch
+```
+
+Events carry the local `snapshot_path`, not the image.
 
 ## Local data layout
 

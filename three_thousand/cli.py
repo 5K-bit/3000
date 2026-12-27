@@ -7,8 +7,21 @@ from dataclasses import asdict
 from typing import Optional
 
 import typer
+from rich.table import Table
 
-from three_thousand.core.camera import capture_frame, is_camera_available, open_capture, parse_source, save_frame
+from three_thousand.core.camera import (
+    DARK_BRIGHTNESS,
+    WARMUP_FRAMES,
+    backend_candidates,
+    capture_frame,
+    discard_warmup,
+    is_camera_available,
+    mean_brightness,
+    open_capture,
+    parse_source,
+    probe_camera,
+    save_frame,
+)
 from three_thousand.core.config import AppConfig
 from three_thousand.core.motion import MotionDetector
 from three_thousand.obeos_events import (
@@ -82,6 +95,47 @@ def health(as_json: bool = typer.Option(False, "--json", help="Emit the report a
         raise typer.Exit(code=1)
 
 
+@app.command()
+def diagnose(
+    max_index: int = typer.Option(3, "--max-index", min=0, max=10, help="Highest camera index to try."),
+    frames: int = typer.Option(30, "--frames", min=1, max=300, help="Frames to read per camera/backend."),
+) -> None:
+    """Try every camera index and capture backend and report what each one returns.
+
+    Use this when a camera is 'available' but the picture is black or motion is never seen.
+    """
+    try:
+        import cv2
+
+        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
+    except Exception:
+        pass
+    table = Table(title="Camera diagnosis")
+    for column in ("Index", "Backend", "Opened", "Frames", "Size", "Brightness"):
+        table.add_column(column)
+    best = None
+    for index in range(max_index + 1):
+        for name, backend in backend_candidates():
+            r = probe_camera(index, backend, frames)
+            table.add_row(
+                str(index), name, "yes" if r["opened"] else "no", f"{r['frames_ok']}/{frames}",
+                r["size"] or "-", "-" if r["brightness"] is None else f"{r['brightness']}/255",
+            )
+            if r["brightness"] is not None and (best is None or r["brightness"] > best[2]):
+                best = (index, name, r["brightness"])
+    console.print(table)
+    if best is None:
+        print_error("No camera returned any frames.")
+        raise typer.Exit(code=1)
+    if best[2] < DARK_BRIGHTNESS:
+        print_error(
+            "Every camera returned a nearly black image. It is not the backend: check for a lens cover, "
+            "privacy shutter or keyboard camera switch, add light, and confirm the Windows Camera app shows a picture."
+        )
+        raise typer.Exit(code=1)
+    console.print(f"[green]Best picture: index {best[0]}, backend {best[1]}, brightness {best[2]}/255.[/green]")
+
+
 @app.command("publish-test")
 def publish_test(
     url: Optional[str] = typer.Option(
@@ -114,14 +168,20 @@ def snapshot(source: str = SourceOption) -> None:
             print_error("Unable to capture frame. Is a camera available?")
             raise typer.Exit(code=1)
         snapshot_path = save_frame(frame, config.snapshots_dir)
+        brightness = mean_brightness(frame)
         store.add_event(
             event_type="snapshot_created",
             confidence=1.0,
             snapshot_path=str(snapshot_path),
-            metadata={},
+            metadata={"brightness": round(brightness, 1)},
         )
         publish_event("project3000.snapshot.created", {"snapshot_path": str(snapshot_path)})
         print_snapshot_saved(str(snapshot_path))
+        if brightness < DARK_BRIGHTNESS:
+            console.print(
+                f"[yellow]Warning: the frame is nearly black (brightness {brightness:.1f}/255). "
+                "Check for a lens cover or privacy shutter, low light, or another app holding the camera.[/yellow]"
+            )
     except typer.Exit:
         raise
     except RuntimeError as exc:
@@ -141,6 +201,9 @@ def watch(
         5.0, "--cooldown-seconds", min=0.0, help="Minimum seconds between recorded motion events."
     ),
     max_frames: Optional[int] = typer.Option(None, "--max-frames", min=1, help="Stop after N frames."),
+    warmup_frames: int = typer.Option(
+        WARMUP_FRAMES, "--warmup-frames", min=0, help="Camera frames to discard first (ignored for video files)."
+    ),
 ) -> None:
     """Run motion detection loop and persist local events."""
     config, store = _build_runtime(source)
@@ -160,6 +223,10 @@ def watch(
     console.print("[cyan]Watching camera feed. Press Ctrl+C to stop.[/cyan]")
     last_event_at: float | None = None
     frames = 0
+    peak_motion = 0.0
+    brightness_total = 0.0
+    if not is_file:
+        discard_warmup(capture, warmup_frames)
     try:
         while max_frames is None or frames < max_frames:
             ok, frame = capture.read()
@@ -170,8 +237,10 @@ def watch(
                     print_error("Camera frame read failed. Stopping watch.")
                 break
             frames += 1
+            brightness_total += mean_brightness(frame)
             try:
                 result = detector.detect(frame)
+                peak_motion = max(peak_motion, result.confidence)
                 now = time.monotonic()
                 in_cooldown = last_event_at is not None and now - last_event_at < cooldown_seconds
                 if result.detected and not in_cooldown:
@@ -201,6 +270,19 @@ def watch(
     finally:
         capture.release()
         shutdown_delivery()
+        if frames:
+            console.print(
+                f"Processed {frames} frames; peak motion {peak_motion:.4f} "
+                f"(threshold {motion_threshold:.4f}); mean brightness {brightness_total / frames:.0f}/255.",
+                markup=False,
+                highlight=False,
+                soft_wrap=True,
+            )
+            if brightness_total / frames < DARK_BRIGHTNESS:
+                console.print(
+                    "[yellow]The camera image is nearly black, so motion cannot be detected. Check for a lens "
+                    "cover or privacy shutter, add light, or make sure this is the right camera (--source).[/yellow]"
+                )
 
 
 @app.command()

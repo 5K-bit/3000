@@ -2,7 +2,7 @@
   "schema_version": 1,
   "name": "3000",
   "component_type": "device",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "entrypoint": "3000",
   "interfaces": ["cli", "camera", "sqlite-events"],
   "capabilities": ["camera-status", "health", "publish-test", "snapshot", "motion-watch", "detection-events"],
