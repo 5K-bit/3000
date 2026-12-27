@@ -52,6 +52,19 @@ All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index
 3000 events
 ```
 
+## OBEOS integration
+
+3000 is an OBEOS component (`obeos.manifest.json`). With `OBEOS_EVENT_URL` set, motion and snapshot events are also sent to the OBEOS Event API through a durable local queue (default `~/.project3000/event-delivery.sqlite3`, override with `OBEOS_DELIVERY_DB`). Without it, 3000 runs fully standalone. See `docs/obeos-delivery.md`.
+
+```bash
+export OBEOS_EVENT_URL=http://127.0.0.1:8000/events/v1/publish
+3000 health          # no camera needed
+3000 publish-test    # one synthetic event; exit 0 = OBEOS accepted it
+3000 watch
+```
+
+Events carry the local `snapshot_path`, not the image.
+
 ## Local data layout
 
 - `data/snapshots/*.jpg`: captured frames
