@@ -234,6 +234,11 @@ def watch(
                 highlight=False,
                 soft_wrap=True,
             )
+            if brightness_total / frames < DARK_BRIGHTNESS:
+                console.print(
+                    "[yellow]The camera image is nearly black, so motion cannot be detected. Check for a lens "
+                    "cover or privacy shutter, add light, or make sure this is the right camera (--source).[/yellow]"
+                )
 
 
 @app.command()

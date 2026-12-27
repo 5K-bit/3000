@@ -68,3 +68,16 @@ def test_watch_prints_summary_with_peak_motion(tmp_path) -> None:
     assert result.exit_code == 0, result.stdout
     assert "Processed 12 frames; peak motion 0.0000" in result.stdout
     assert "mean brightness 89/255" in result.stdout or "mean brightness 90/255" in result.stdout  # MJPEG is lossy
+
+
+def test_watch_warns_when_camera_image_is_black(tmp_path) -> None:
+    path = tmp_path / "black.avi"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
+    if not writer.isOpened():
+        pytest.skip("no video writer available")
+    for _ in range(12):
+        writer.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    writer.release()
+    result = runner.invoke(cli.app, ["watch", "--source", str(path), "--interval-seconds", "0"])
+    assert result.exit_code == 0
+    assert "nearly black" in result.stdout

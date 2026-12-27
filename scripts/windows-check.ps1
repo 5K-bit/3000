@@ -34,7 +34,8 @@ Step "watch (10s)"    {
     $code = $LASTEXITCODE
     if ($code -eq 0 -and ($watchOut | Out-String) -notmatch "Motion detected") {
         Write-Host "No motion was detected. Read the 'Processed ... peak motion' line above:" -ForegroundColor Yellow
-        Write-Host "  peak 0.0000 = the picture never changed (frozen or black camera);" -ForegroundColor Yellow
+        Write-Host "  mean brightness near 0 = the camera image is black (cover/shutter/no light);" -ForegroundColor Yellow
+        Write-Host "  peak 0.0000 = the picture never changed (frozen camera);" -ForegroundColor Yellow
         Write-Host "  peak below the threshold = the motion was too small: wave closer/larger." -ForegroundColor Yellow
         $code = 1
     }
