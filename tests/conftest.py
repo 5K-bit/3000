@@ -7,3 +7,4 @@ def isolated_cwd(tmp_path, monkeypatch):
     work = tmp_path / "work"
     work.mkdir()
     monkeypatch.chdir(work)
+    monkeypatch.delenv("THREE_THOUSAND_DATA_DIR", raising=False)

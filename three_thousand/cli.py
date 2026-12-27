@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
 from dataclasses import asdict
@@ -34,8 +35,9 @@ from three_thousand.obeos_events import (
 )
 from three_thousand.storage.sqlite_store import SQLiteStore
 from three_thousand.ui.console import console, print_error, print_events, print_motion_alert, print_snapshot_saved, print_status
+from three_thousand.ui.window import LiveWindow
 
-app = typer.Typer(help="3000 local-first camera sentinel.", no_args_is_help=True)
+app = typer.Typer(help="3000 local-first camera sentinel. Run with no command to watch with a live window.")
 
 SourceOption = typer.Option(
     "0",
@@ -52,6 +54,12 @@ def _build_runtime(source: str = "0") -> tuple[AppConfig, SQLiteStore]:
     store = SQLiteStore(config.database_path)
     store.initialize()
     return config, store
+
+
+@app.callback(invoke_without_command=True)
+def main(ctx: typer.Context) -> None:
+    if ctx.invoked_subcommand is None:
+        _run_watch(source=os.environ.get("THREE_THOUSAND_SOURCE") or "0", show=True)
 
 
 @app.command()
@@ -204,8 +212,21 @@ def watch(
     warmup_frames: int = typer.Option(
         WARMUP_FRAMES, "--warmup-frames", min=0, help="Camera frames to discard first (ignored for video files)."
     ),
+    show: bool = typer.Option(False, "--show", help="Show the live feed in a small window."),
 ) -> None:
     """Run motion detection loop and persist local events."""
+    _run_watch(source, interval_seconds, motion_threshold, cooldown_seconds, max_frames, warmup_frames, show)
+
+
+def _run_watch(
+    source: str,
+    interval_seconds: float = 0.2,
+    motion_threshold: float = 0.02,
+    cooldown_seconds: float = 5.0,
+    max_frames: int | None = None,
+    warmup_frames: int = WARMUP_FRAMES,
+    show: bool = False,
+) -> None:
     config, store = _build_runtime(source)
     is_file = isinstance(config.camera_index, str)
     detector = MotionDetector(area_threshold_ratio=motion_threshold)
@@ -220,7 +241,12 @@ def watch(
         print_error("Camera unavailable. Cannot start watch.")
         raise typer.Exit(code=1)
     start_delivery()
-    console.print("[cyan]Watching camera feed. Press Ctrl+C to stop.[/cyan]")
+    window = LiveWindow() if show else None
+    if window:
+        console.print("[cyan]Watching camera feed. Press q in the window (or close it) to stop.[/cyan]")
+    else:
+        console.print("[cyan]Watching camera feed. Press Ctrl+C to stop.[/cyan]")
+    last_checked_at: float | None = None
     last_event_at: float | None = None
     frames = 0
     peak_motion = 0.0
@@ -236,6 +262,15 @@ def watch(
                 else:
                     print_error("Camera frame read failed. Stopping watch.")
                 break
+            if window:
+                if not window.show(frame, wait_ms=int(interval_seconds * 1000) if is_file else 1):
+                    console.print("[cyan]Window closed.[/cyan]")
+                    break
+                # Show every camera frame, but check for motion only once per interval.
+                now = time.monotonic()
+                if not is_file and last_checked_at is not None and now - last_checked_at < interval_seconds:
+                    continue
+                last_checked_at = now
             frames += 1
             brightness_total += mean_brightness(frame)
             try:
@@ -261,7 +296,8 @@ def watch(
                     print_motion_alert(result.confidence, str(snapshot_path))
             except Exception:
                 print_error("Frame processing failed; continuing watch loop.")
-            time.sleep(interval_seconds)
+            if not window:
+                time.sleep(interval_seconds)
     except KeyboardInterrupt:
         console.print("[cyan]Watch stopped.[/cyan]")
     except Exception:
@@ -269,6 +305,8 @@ def watch(
         raise typer.Exit(code=1)
     finally:
         capture.release()
+        if window:
+            window.close()
         shutdown_delivery()
         if frames:
             console.print(
