@@ -1,12 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from pathlib import Path
+
+
+def _default_data_dir() -> Path:
+    """THREE_THOUSAND_DATA_DIR lets 3000 run from any folder without scattering data/ around."""
+    return Path(os.environ.get("THREE_THOUSAND_DATA_DIR") or "data")
 
 
 @dataclass(slots=True)
 class AppConfig:
-    data_dir: Path = Path("data")
+    data_dir: Path = field(default_factory=_default_data_dir)
     snapshots_subdir: str = "snapshots"
     database_name: str = "events.sqlite3"
     camera_index: int | str = 0
