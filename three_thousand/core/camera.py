@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -50,9 +51,27 @@ def backend_candidates() -> list[tuple[str, int | None]]:
 
 def probe_camera(index: int, backend: int | None, frames: int = 30) -> dict:
     """Open one camera with one backend, read a burst of frames and report what came back."""
+    return _probe(lambda: cv2.VideoCapture(index) if backend is None else cv2.VideoCapture(index, backend), frames)
+
+
+def find_best_camera(max_index: int = 3, frames: int = 15) -> tuple[int, float] | None:
+    """Return (index, brightness) of the brightest camera that delivers frames, or None.
+
+    Cameras are opened the same way `watch` and `snapshot` open them, one at a time.
+    The lowest index wins a tie.
+    """
+    best: tuple[int, float] | None = None
+    for index in range(max_index + 1):
+        brightness = _probe(lambda: open_capture(index), frames)["brightness"]
+        if brightness is not None and (best is None or brightness > best[1]):
+            best = (index, brightness)
+    return best
+
+
+def _probe(opener: Callable[[], cv2.VideoCapture], frames: int) -> dict:
     result = {"opened": False, "frames_ok": 0, "brightness": None, "size": None}
     try:
-        capture = cv2.VideoCapture(index) if backend is None else cv2.VideoCapture(index, backend)
+        capture = opener()
     except Exception:
         return result
     try:

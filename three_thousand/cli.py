@@ -15,6 +15,7 @@ from three_thousand.core.camera import (
     backend_candidates,
     capture_frame,
     discard_warmup,
+    find_best_camera,
     is_camera_available,
     mean_brightness,
     open_capture,
@@ -42,12 +43,36 @@ SourceOption = typer.Option(
     "--source",
     "-s",
     envvar="THREE_THOUSAND_SOURCE",
-    help="Camera index (e.g. 0) or path to a video file.",
+    help="Camera index (e.g. 0), 'auto' for the brightest working camera, or path to a video file.",
 )
 
 
+def _silence_opencv() -> None:
+    """Scanning indexes that do not exist makes OpenCV log pages of expected errors."""
+    try:
+        import cv2
+
+        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
+    except Exception:
+        pass
+
+
+def _resolve_source(source: str) -> int | str:
+    """Turn the --source value into a camera index or file path, scanning cameras for 'auto'."""
+    if source.strip().lower() != "auto":
+        return parse_source(source)
+    _silence_opencv()
+    best = find_best_camera()
+    if best is None:
+        print_error("No working camera found. Run '3000 diagnose' for details.")
+        raise typer.Exit(code=1)
+    index, brightness = best
+    console.print(f"[cyan]Auto-selected camera {index} (brightness {brightness}/255).[/cyan]")
+    return index
+
+
 def _build_runtime(source: str = "0") -> tuple[AppConfig, SQLiteStore]:
-    config = AppConfig(camera_index=parse_source(source))
+    config = AppConfig(camera_index=_resolve_source(source))
     config.ensure_paths()
     store = SQLiteStore(config.database_path)
     store.initialize()
@@ -104,12 +129,7 @@ def diagnose(
 
     Use this when a camera is 'available' but the picture is black or motion is never seen.
     """
-    try:
-        import cv2
-
-        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
-    except Exception:
-        pass
+    _silence_opencv()
     table = Table(title="Camera diagnosis")
     for column in ("Index", "Backend", "Opened", "Frames", "Size", "Brightness"):
         table.add_column(column)

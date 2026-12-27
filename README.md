@@ -31,7 +31,9 @@ pip install -e ".[dev]"
 
 ### Command behavior
 
-All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index like `0` (default) or a path to a video file, so you can try 3000 without a webcam.
+All camera commands take `--source` (or `THREE_THOUSAND_SOURCE`): a camera index like `0` (default), `auto`, or a path to a video file, so you can try 3000 without a webcam.
+
+`--source auto` briefly opens camera indexes 0 to 3 and uses the one with the brightest picture, which skips cameras that are black or give no frames (often an infrared Windows Hello camera). It is a brightness check only, so it can pick the wrong camera when several work; set the index explicitly for unattended use.
 
 - `3000 status`: checks the source; exits `1` if unavailable (usable as a health check).
 - `3000 snapshot`: captures one frame, writes it to `data/snapshots/`, and records a `snapshot_created` event.
