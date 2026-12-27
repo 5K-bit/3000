@@ -38,6 +38,44 @@ def open_capture(source: Source = 0) -> cv2.VideoCapture:
     return cv2.VideoCapture(source)
 
 
+def backend_candidates() -> list[tuple[str, int | None]]:
+    """Capture backends worth comparing on this OS (None = OpenCV's default choice)."""
+    candidates: list[tuple[str, int | None]] = [("default", None)]
+    if sys.platform == "win32":
+        for name, attr in (("dshow", "CAP_DSHOW"), ("msmf", "CAP_MSMF")):
+            if hasattr(cv2, attr):
+                candidates.append((name, getattr(cv2, attr)))
+    return candidates
+
+
+def probe_camera(index: int, backend: int | None, frames: int = 30) -> dict:
+    """Open one camera with one backend, read a burst of frames and report what came back."""
+    result = {"opened": False, "frames_ok": 0, "brightness": None, "size": None}
+    try:
+        capture = cv2.VideoCapture(index) if backend is None else cv2.VideoCapture(index, backend)
+    except Exception:
+        return result
+    try:
+        if not capture or not capture.isOpened():
+            return result
+        result["opened"] = True
+        last = None
+        for _ in range(frames):
+            ok, frame = capture.read()
+            if ok and frame is not None:
+                result["frames_ok"] += 1
+                last = frame
+        if last is not None:
+            result["brightness"] = round(mean_brightness(last), 1)
+            result["size"] = f"{last.shape[1]}x{last.shape[0]}"
+    except Exception:
+        pass
+    finally:
+        if capture:
+            capture.release()
+    return result
+
+
 def is_camera_available(camera_index: Source = 0) -> bool:
     try:
         capture = open_capture(camera_index)

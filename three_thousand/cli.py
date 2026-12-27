@@ -7,16 +7,19 @@ from dataclasses import asdict
 from typing import Optional
 
 import typer
+from rich.table import Table
 
 from three_thousand.core.camera import (
     DARK_BRIGHTNESS,
     WARMUP_FRAMES,
+    backend_candidates,
     capture_frame,
     discard_warmup,
     is_camera_available,
     mean_brightness,
     open_capture,
     parse_source,
+    probe_camera,
     save_frame,
 )
 from three_thousand.core.config import AppConfig
@@ -90,6 +93,47 @@ def health(as_json: bool = typer.Option(False, "--json", help="Emit the report a
         console.print(report)
     if not healthy:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def diagnose(
+    max_index: int = typer.Option(3, "--max-index", min=0, max=10, help="Highest camera index to try."),
+    frames: int = typer.Option(30, "--frames", min=1, max=300, help="Frames to read per camera/backend."),
+) -> None:
+    """Try every camera index and capture backend and report what each one returns.
+
+    Use this when a camera is 'available' but the picture is black or motion is never seen.
+    """
+    try:
+        import cv2
+
+        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
+    except Exception:
+        pass
+    table = Table(title="Camera diagnosis")
+    for column in ("Index", "Backend", "Opened", "Frames", "Size", "Brightness"):
+        table.add_column(column)
+    best = None
+    for index in range(max_index + 1):
+        for name, backend in backend_candidates():
+            r = probe_camera(index, backend, frames)
+            table.add_row(
+                str(index), name, "yes" if r["opened"] else "no", f"{r['frames_ok']}/{frames}",
+                r["size"] or "-", "-" if r["brightness"] is None else f"{r['brightness']}/255",
+            )
+            if r["brightness"] is not None and (best is None or r["brightness"] > best[2]):
+                best = (index, name, r["brightness"])
+    console.print(table)
+    if best is None:
+        print_error("No camera returned any frames.")
+        raise typer.Exit(code=1)
+    if best[2] < DARK_BRIGHTNESS:
+        print_error(
+            "Every camera returned a nearly black image. It is not the backend: check for a lens cover, "
+            "privacy shutter or keyboard camera switch, add light, and confirm the Windows Camera app shows a picture."
+        )
+        raise typer.Exit(code=1)
+    console.print(f"[green]Best picture: index {best[0]}, backend {best[1]}, brightness {best[2]}/255.[/green]")
 
 
 @app.command("publish-test")

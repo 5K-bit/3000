@@ -17,6 +17,7 @@ $py = ".\.venv\Scripts\python.exe"
 Step "install"        { & $py -m pip install -q -e ".[dev]" }
 Step "pytest"         { & $py -m pytest }
 Step "health"         { & $py -m three_thousand.cli health }
+Step "diagnose"       { & $py -m three_thousand.cli diagnose }
 Step "status"         { & $py -m three_thousand.cli status }
 Step "snapshot"       {
     & $py -m three_thousand.cli snapshot

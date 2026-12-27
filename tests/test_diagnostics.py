@@ -81,3 +81,52 @@ def test_watch_warns_when_camera_image_is_black(tmp_path) -> None:
     result = runner.invoke(cli.app, ["watch", "--source", str(path), "--interval-seconds", "0"])
     assert result.exit_code == 0
     assert "nearly black" in result.stdout
+
+
+def _fake_cv2_capture(monkeypatch, level, openable_index=0):
+    class Cap:
+        def __init__(self, index, backend=None):
+            self.index = index
+
+        def isOpened(self):
+            return level is not None and self.index == openable_index
+
+        def read(self):
+            return True, np.full((12, 16, 3), level, dtype=np.uint8)
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(cv2, "VideoCapture", Cap)
+
+
+def test_diagnose_reports_best_picture(monkeypatch) -> None:
+    _fake_cv2_capture(monkeypatch, 120)
+    result = runner.invoke(cli.app, ["diagnose", "--max-index", "1", "--frames", "3"])
+    assert result.exit_code == 0, result.stdout
+    assert "Best picture: index 0" in result.stdout
+
+
+def test_diagnose_flags_black_camera(monkeypatch) -> None:
+    _fake_cv2_capture(monkeypatch, 0)
+    result = runner.invoke(cli.app, ["diagnose", "--max-index", "1", "--frames", "3"])
+    assert result.exit_code == 1
+    assert "nearly black" in result.stdout
+
+
+def test_diagnose_with_no_camera(monkeypatch) -> None:
+    _fake_cv2_capture(monkeypatch, None)
+    result = runner.invoke(cli.app, ["diagnose", "--max-index", "1", "--frames", "3"])
+    assert result.exit_code == 1
+    assert "No camera returned any frames" in result.stdout
+
+
+def test_diagnose_compares_backends_on_windows(monkeypatch) -> None:
+    from three_thousand.core import camera
+
+    monkeypatch.setattr(camera.sys, "platform", "win32")
+    _fake_cv2_capture(monkeypatch, 120)
+    result = runner.invoke(cli.app, ["diagnose", "--max-index", "0", "--frames", "2"])
+    assert result.exit_code == 0
+    for name in ("default", "dshow", "msmf"):
+        assert name in result.stdout
