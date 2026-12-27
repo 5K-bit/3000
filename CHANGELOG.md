@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Running `3000` with no command opens the live feed in a small window with motion detection (it used to print help; use `3000 --help`). `watch --show` does the same with options.
+- `THREE_THOUSAND_DATA_DIR` sets where events and snapshots are stored.
+- `scripts/install-command.ps1` makes `3000` work from any folder on Windows, including as a bare command in PowerShell.
+
 ## 0.2.0
 
 ### Added
