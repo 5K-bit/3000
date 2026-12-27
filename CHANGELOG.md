@@ -8,7 +8,8 @@
 - `3000 publish-test`: sends one synthetic event (`project3000.selftest.published`) to OBEOS and exits 0 only if accepted.
 - `3000 events --json`: JSON lines output.
 - `watch --cooldown-seconds` (default 5) and `--max-frames`.
-- `snapshot` now records a `snapshot_created` event.
+- `snapshot` now records a `snapshot_created` event (with its brightness) and warns when the frame is nearly black (lens cover, privacy shutter, low light).
+- `watch` prints a summary on exit: frames processed, peak motion vs threshold, mean brightness. `--warmup-frames` (default 5) discards the first camera frames.
 - Windows CI job and `scripts/windows-check.ps1` end-to-end check script.
 
 ### Changed
@@ -16,6 +17,7 @@
 - On Windows, camera indexes open with the DirectShow backend first (falling back to the default). The default Media Foundation backend can open a webcam but fail to stream from it.
 
 ### Fixed
+- Cameras are given a few warm-up frames before capture, so snapshots are no longer taken from the dark first frame some webcams return.
 - Tests no longer write to the real `data/` folder.
 
 ### Upgrade notes

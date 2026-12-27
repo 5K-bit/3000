@@ -24,13 +24,18 @@ Step "snapshot"       {
     $f = Get-ChildItem data\snapshots\*.jpg | Sort-Object LastWriteTime | Select-Object -Last 1
     Write-Host "Newest snapshot: $($f.FullName) ($($f.Length) bytes)"
     if ($f.Length -lt 2000) { Write-Host "Snapshot suspiciously small"; $global:LASTEXITCODE = 1 }
+    Write-Host "Opening the snapshot: it should show what the camera sees (not a black image)." -ForegroundColor Yellow
+    try { Start-Process $f.FullName } catch { Write-Host "Could not open it automatically; open it by hand." }
 }
-Write-Host "`nWave at the camera during the next step (10 seconds)..." -ForegroundColor Yellow
+Write-Host "`nNext: 10 seconds of motion detection. Keep waving at the camera the whole time." -ForegroundColor Yellow
+3..1 | ForEach-Object { Write-Host "Starting in $_..."; Start-Sleep -Seconds 1 }
 Step "watch (10s)"    {
     & $py -m three_thousand.cli watch --max-frames 50 --interval-seconds 0.2 --cooldown-seconds 2 | Tee-Object -Variable watchOut
     $code = $LASTEXITCODE
     if ($code -eq 0 -and ($watchOut | Out-String) -notmatch "Motion detected") {
-        Write-Host "No motion was detected. Did you wave at the camera?" -ForegroundColor Yellow
+        Write-Host "No motion was detected. Read the 'Processed ... peak motion' line above:" -ForegroundColor Yellow
+        Write-Host "  peak 0.0000 = the picture never changed (frozen or black camera);" -ForegroundColor Yellow
+        Write-Host "  peak below the threshold = the motion was too small: wave closer/larger." -ForegroundColor Yellow
         $code = 1
     }
     $global:LASTEXITCODE = $code

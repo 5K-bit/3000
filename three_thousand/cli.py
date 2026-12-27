@@ -8,7 +8,17 @@ from typing import Optional
 
 import typer
 
-from three_thousand.core.camera import capture_frame, is_camera_available, open_capture, parse_source, save_frame
+from three_thousand.core.camera import (
+    DARK_BRIGHTNESS,
+    WARMUP_FRAMES,
+    capture_frame,
+    discard_warmup,
+    is_camera_available,
+    mean_brightness,
+    open_capture,
+    parse_source,
+    save_frame,
+)
 from three_thousand.core.config import AppConfig
 from three_thousand.core.motion import MotionDetector
 from three_thousand.obeos_events import (
@@ -114,14 +124,20 @@ def snapshot(source: str = SourceOption) -> None:
             print_error("Unable to capture frame. Is a camera available?")
             raise typer.Exit(code=1)
         snapshot_path = save_frame(frame, config.snapshots_dir)
+        brightness = mean_brightness(frame)
         store.add_event(
             event_type="snapshot_created",
             confidence=1.0,
             snapshot_path=str(snapshot_path),
-            metadata={},
+            metadata={"brightness": round(brightness, 1)},
         )
         publish_event("project3000.snapshot.created", {"snapshot_path": str(snapshot_path)})
         print_snapshot_saved(str(snapshot_path))
+        if brightness < DARK_BRIGHTNESS:
+            console.print(
+                f"[yellow]Warning: the frame is nearly black (brightness {brightness:.1f}/255). "
+                "Check for a lens cover or privacy shutter, low light, or another app holding the camera.[/yellow]"
+            )
     except typer.Exit:
         raise
     except RuntimeError as exc:
@@ -141,6 +157,9 @@ def watch(
         5.0, "--cooldown-seconds", min=0.0, help="Minimum seconds between recorded motion events."
     ),
     max_frames: Optional[int] = typer.Option(None, "--max-frames", min=1, help="Stop after N frames."),
+    warmup_frames: int = typer.Option(
+        WARMUP_FRAMES, "--warmup-frames", min=0, help="Camera frames to discard first (ignored for video files)."
+    ),
 ) -> None:
     """Run motion detection loop and persist local events."""
     config, store = _build_runtime(source)
@@ -160,6 +179,10 @@ def watch(
     console.print("[cyan]Watching camera feed. Press Ctrl+C to stop.[/cyan]")
     last_event_at: float | None = None
     frames = 0
+    peak_motion = 0.0
+    brightness_total = 0.0
+    if not is_file:
+        discard_warmup(capture, warmup_frames)
     try:
         while max_frames is None or frames < max_frames:
             ok, frame = capture.read()
@@ -170,8 +193,10 @@ def watch(
                     print_error("Camera frame read failed. Stopping watch.")
                 break
             frames += 1
+            brightness_total += mean_brightness(frame)
             try:
                 result = detector.detect(frame)
+                peak_motion = max(peak_motion, result.confidence)
                 now = time.monotonic()
                 in_cooldown = last_event_at is not None and now - last_event_at < cooldown_seconds
                 if result.detected and not in_cooldown:
@@ -201,6 +226,14 @@ def watch(
     finally:
         capture.release()
         shutdown_delivery()
+        if frames:
+            console.print(
+                f"Processed {frames} frames; peak motion {peak_motion:.4f} "
+                f"(threshold {motion_threshold:.4f}); mean brightness {brightness_total / frames:.0f}/255.",
+                markup=False,
+                highlight=False,
+                soft_wrap=True,
+            )
 
 
 @app.command()

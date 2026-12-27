@@ -56,7 +56,21 @@ def is_camera_available(camera_index: Source = 0) -> bool:
             capture.release()
 
 
-def capture_frame(camera_index: Source = 0) -> np.ndarray | None:
+WARMUP_FRAMES = 5
+DARK_BRIGHTNESS = 15.0  # mean pixel value (0-255) below which a frame is considered nearly black
+
+
+def mean_brightness(frame: np.ndarray) -> float:
+    return float(frame.mean())
+
+
+def discard_warmup(capture, count: int) -> None:
+    """Webcams often return dark or half-exposed frames right after opening."""
+    for _ in range(max(0, count)):
+        capture.read()
+
+
+def capture_frame(camera_index: Source = 0, warmup_frames: int = WARMUP_FRAMES) -> np.ndarray | None:
     try:
         capture = open_capture(camera_index)
     except Exception:
@@ -65,6 +79,8 @@ def capture_frame(camera_index: Source = 0) -> np.ndarray | None:
     try:
         if not capture or not capture.isOpened():
             return None
+        if isinstance(camera_index, int):
+            discard_warmup(capture, warmup_frames)
         ok, frame = capture.read()
         if not ok:
             return None
